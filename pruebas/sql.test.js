@@ -8,9 +8,11 @@ const como = async (rol, uid, sql, args = []) => {
   await db.exec(`reset role; select set_config('prueba.uid', '${uid || ''}', false); set role ${rol}`)
   try { return (await db.query(sql, args)).rows } finally { await db.exec('reset role') }
 }
-const pedir = (o = {}) => {
+const pedir = async (o = {}) => {
+  const uid = o.uid === undefined ? crypto.randomUUID() : o.uid
+  if (o.uid === undefined) await db.query('insert into auth.users (id) values ($1)', [uid])
   const d = { slug: 'portallaves-perritos', cant: 2, vari: '1', color: null, conf: '{"razas":["golden"]}', det: 'Golden', cli: 'Ana Ruiz', tel: '300 123 4567', nota: '', ...o }
-  return como('anon', null, 'select public.tienda_crear_pedido($1,$2,$3,$4,$5,$6,$7,$8,$9) r', [d.slug, d.cant, d.vari, d.color, d.conf, d.det, d.cli, d.tel, d.nota])
+  return como(o.rol || 'authenticated', uid, 'select public.tienda_crear_pedido($1,$2,$3,$4,$5,$6,$7,$8,$9) r', [d.slug, d.cant, d.vari, d.color, d.conf, d.det, d.cli, d.tel, d.nota])
 }
 let color
 
@@ -73,4 +75,12 @@ test('el precio sale de la base y los datos malos se rechazan', async () => {
 test('frena pedidos repetidos desde el mismo teléfono', async () => {
   for (let i = 0; i < 5; i++) await pedir({ color, tel: '3220000000' })
   await expect(pedir({ color, tel: '3220000000' })).rejects.toThrow(/muchos pedidos/)
+})
+
+test('para pedir hace falta una cuenta, y el pedido queda a su nombre', async () => {
+  await expect(pedir({ color, tel: '3330000000', rol: 'anon', uid: null })).rejects.toThrow(/permission/)
+  await expect(pedir({ color, tel: '3330000000', uid: null })).rejects.toThrow(/cuenta/)
+  for (let i = 0; i < 5; i++) await pedir({ color, tel: `333000000${i}`, uid: OTRO })
+  expect((await db.query('select 1 from public.tienda_pedidos where usuario = $1', [OTRO])).rows).toHaveLength(5)
+  await expect(pedir({ color, tel: '3330000009', uid: OTRO })).rejects.toThrow(/muchos pedidos/)
 })

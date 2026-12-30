@@ -2,7 +2,7 @@
 
 Tienda de D&D (impresión 3D): catálogo, personalizadores, pedidos por WhatsApp y admin.
 
-- **Público:** muestra solo los productos publicados, en los colores disponibles. No ofrece archivos de impresión.
+- **Público:** muestra solo los productos publicados, en los colores disponibles. Mirar y personalizar no pide cuenta; hacer un pedido, sí. No ofrece archivos de impresión.
 - **Admin (`#/admin`):** pedidos con su archivo para imprimir, productos por bloques, colores, archivos de producción y ajustes. Usa las cuentas de D-D3DPrint, pero solo entran las autorizadas.
 
 ## Puesta en marcha

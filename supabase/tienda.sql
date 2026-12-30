@@ -64,10 +64,12 @@ create table public.tienda_pedidos (
   items jsonb not null,
   total numeric,                                -- null: falta confirmar un precio
   pedido_app uuid,
+  usuario uuid references auth.users(id) on delete set null,  -- cuenta con la que se pidió
   creado timestamptz not null default now()
 );
 alter sequence public.tienda_pedidos_numero owned by public.tienda_pedidos.numero;
 create index tienda_pedidos_creado on public.tienda_pedidos (creado desc);
+create index tienda_pedidos_usuario on public.tienda_pedidos (usuario);
 
 alter table public.tienda_admins enable row level security;
 alter table public.tienda_colores enable row level security;
@@ -101,12 +103,13 @@ create policy "admin ve pedidos" on public.tienda_pedidos for select to authenti
 create policy "admin edita pedidos" on public.tienda_pedidos for update to authenticated using ((select tienda_priv.es_admin())) with check ((select tienda_priv.es_admin()));
 create policy "admin borra pedidos" on public.tienda_pedidos for delete to authenticated using ((select tienda_priv.es_admin()));
 
--- Única puerta para crear pedidos. Los nombres y precios salen de la base, nunca del navegador.
+-- Única puerta para crear pedidos; pide una cuenta. Los nombres y precios salen de la base, nunca del navegador.
 create function public.tienda_crear_pedido(p_slug text, p_cantidad integer, p_variante text, p_color uuid, p_config jsonb, p_detalle text, p_cliente text, p_telefono text, p_nota text)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
-  p public.tienda_productos; v jsonb; c public.tienda_colores; tel text; precio numeric; tot numeric; num integer;
+  p public.tienda_productos; v jsonb; c public.tienda_colores; tel text; precio numeric; tot numeric; num integer; quien uuid := auth.uid();
 begin
+  if quien is null then raise exception 'Crea una cuenta o entra para hacer tu pedido.'; end if;
   tel := regexp_replace(coalesce(p_telefono, ''), '\D', '', 'g');
   if char_length(btrim(coalesce(p_cliente, ''))) not between 2 and 80 then raise exception 'Escribe tu nombre.'; end if;
   if char_length(tel) not between 7 and 15 then raise exception 'Revisa tu número de teléfono.'; end if;
@@ -129,14 +132,14 @@ begin
 
   -- Freno contra envíos repetidos
   perform pg_advisory_xact_lock(hashtext('tienda_crear_pedido'));
-  if (select count(*) from public.tienda_pedidos where telefono = tel and creado > now() - interval '1 hour') >= 5
+  if (select count(*) from public.tienda_pedidos where (telefono = tel or usuario = quien) and creado > now() - interval '1 hour') >= 5
      or (select count(*) from public.tienda_pedidos where creado > now() - interval '1 hour') >= 60 then
     raise exception 'Recibimos muchos pedidos seguidos. Intenta de nuevo en un rato.';
   end if;
 
   tot := precio * p_cantidad;
-  insert into public.tienda_pedidos (cliente, telefono, nota, total, items)
-  values (btrim(p_cliente), tel, btrim(coalesce(p_nota, '')), tot, jsonb_build_array(jsonb_build_object(
+  insert into public.tienda_pedidos (usuario, cliente, telefono, nota, total, items)
+  values (quien, btrim(p_cliente), tel, btrim(coalesce(p_nota, '')), tot, jsonb_build_array(jsonb_build_object(
     'producto', p.id, 'nombre', p.nombre, 'cantidad', p_cantidad, 'precio', precio,
     'variante', v->>'id', 'varianteNombre', v->>'nombre',
     'color', case when c.id is null then null else jsonb_build_object('id', c.id, 'nombre', c.nombre, 'hex', c.hex) end,
@@ -144,8 +147,8 @@ begin
   returning numero into num;
   return jsonb_build_object('numero', num, 'total', tot);
 end $$;
-revoke all on function public.tienda_crear_pedido(text, integer, text, uuid, jsonb, text, text, text, text) from public;
-grant execute on function public.tienda_crear_pedido(text, integer, text, uuid, jsonb, text, text, text, text) to anon, authenticated;
+revoke all on function public.tienda_crear_pedido(text, integer, text, uuid, jsonb, text, text, text, text) from public, anon;
+grant execute on function public.tienda_crear_pedido(text, integer, text, uuid, jsonb, text, text, text, text) to authenticated;
 
 -- Archivos: las fotos son públicas; los modelos para imprimir solo los ve un admin.
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types) values

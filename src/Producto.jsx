@@ -1,7 +1,9 @@
+import { Cuenta, useSesion } from './Cuenta.jsx'
 import { useEffect, useMemo, useState } from 'react'
 import { BLOQUES } from './bloques/index.jsx'
 import { conDefecto, EXTENSIONES } from './extensiones/index.js'
 import { crearPedido } from './lib/api.js'
+import { supabase } from './lib/supabase.js'
 import { dinero, enlaceWhatsapp, mensajePedido, precioCorto, precioDe } from './lib/formato.js'
 import { Colores, Foto } from './piezas.jsx'
 
@@ -16,6 +18,7 @@ export default function Producto({ p, t }) {
   const [elegida, setElegida] = useState(p.variantes[0]?.id ?? null)
   const [cantidad, setCantidad] = useState(1)
   const [datos, setDatos] = useState({ cliente: '', telefono: '', nota: '' })
+  const sesion = useSesion()
   const [estado, setEstado] = useState({ paso: 'editar', error: '' })
   useEffect(() => { document.title = `${p.nombre} · D&D` }, [p.nombre])
 
@@ -59,27 +62,27 @@ export default function Producto({ p, t }) {
           <div role="status"><h2>Recibimos tu pedido N.º {estado.numero}</h2><p>Envía el mensaje de WhatsApp para confirmarlo con nosotros.</p>
             <a className="btn whatsapp" href={estado.url} target="_blank" rel="noopener">Abrir WhatsApp</a> <button className="btn borde" onClick={() => setEstado({ paso: 'editar', error: '' })}>Hacer otro pedido</button></div>
         ) : (
-          <form onSubmit={pedir}>
+          <div className="compra">
             <div className="resumen"><h2>Tu pedido</h2>
               <p><b>{p.nombre}</b>{nombreVariante && `, ${nombreVariante}`}{color && <><br />Color: {color.nombre}</>}</p>
               {dicho.detalle && <p className="detalle">{dicho.detalle}</p>}
               <p className="total">{dinero(total)}</p>
             </div>
-            <div className="datos">
+            {!w ? <p className="nota">Todavía no estamos recibiendo pedidos por aquí. Vuelve pronto.</p> : sesion === undefined ? <p className="nota">Cargando…</p> : !sesion ? <Cuenta /> : <form className="datos" onSubmit={pedir}>
+              <p className="nota todo">Pides con la cuenta {sesion.user.email}. <button type="button" className="enlace" onClick={() => supabase.auth.signOut({ scope: 'local' })}>Cambiar de cuenta</button></p>
               {!dicho.variante && p.variantes.length > 0 && <label className="campo">Opción<select value={elegida} onChange={(e) => setElegida(e.target.value)}>{p.variantes.map((x) => <option key={x.id} value={x.id}>{x.nombre}{x.precio === null || x.precio === '' ? '' : ` · ${dinero(x.precio)}`}</option>)}</select></label>}
               <label className="campo">Cantidad<input type="number" min={1} max={100} required value={cantidad} onChange={(e) => setCantidad(Math.max(1, Math.min(100, Math.round(+e.target.value) || 1)))} /></label>
               <label className="campo">Tu nombre<input required minLength={2} maxLength={80} autoComplete="name" {...campo('cliente')} /></label>
               <label className="campo">Tu WhatsApp<input required type="tel" autoComplete="tel" placeholder="300 123 4567" {...campo('telefono')} /></label>
               <label className="campo todo">Nota (opcional)<textarea rows={2} maxLength={500} {...campo('nota')} /></label>
               <div className="todo">
-                <button className="btn whatsapp" disabled={estado.paso === 'enviando' || !w || agotado}>{estado.paso === 'enviando' ? 'Guardando tu pedido…' : 'Pedir por WhatsApp'}</button>
-                {!w && <p className="nota">Todavía no estamos recibiendo pedidos por aquí. Vuelve pronto.</p>}
+                <button className="btn whatsapp" disabled={estado.paso === 'enviando' || agotado}>{estado.paso === 'enviando' ? 'Guardando tu pedido…' : 'Pedir por WhatsApp'}</button>
                 {agotado && <p className="nota">Por ahora no tenemos colores disponibles para este producto.</p>}
                 {estado.error && <p className="error" role="alert">{estado.error}</p>}
                 <p className="nota">Usamos tu nombre y tu teléfono solo para atender este pedido.</p>
               </div>
-            </div>
-          </form>
+            </form>}
+          </div>
         )}
       </section>
     </article>
