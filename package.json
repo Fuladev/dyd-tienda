@@ -1,0 +1,23 @@
+{
+  "name": "dyd-tienda",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": { "dev": "vite", "build": "vite build", "preview": "vite preview", "test": "vitest run" },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.118.0",
+    "earcut": "^2.2.4",
+    "fflate": "^0.8.2",
+    "opentype.js": "^1.3.4",
+    "polygon-clipping": "^0.15.7",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "three": "^0.160.0"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.3.0",
+    "@vitejs/plugin-react": "^6.1.2",
+    "vite": "^8.3.5",
+    "vitest": "^5.0.5"
+  }
+}

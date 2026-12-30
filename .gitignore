@@ -1,0 +1,9 @@
+node_modules
+dist
+.env*
+
+# Modelos de impresión: nunca en el repositorio, van en el almacenamiento privado
+*.stl
+*.3mf
+*.step
+*produccion*.json
